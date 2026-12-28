@@ -14,15 +14,15 @@ input,select{font:inherit;width:100%;padding:10px;margin:4px 0;border:1px solid 
 .a{color:#a3261b;font-weight:700}
 </style></head><body><header><h1 id="nom"></h1></header><main id="v"></main><nav id="n"></nav>
 <script>
-const CLE='abp1',vide={boutique:'Ma boutique',produits:[],clients:[],ventes:[],depenses:[],fournisseurs:[],journal:[]};
+const CLE='abp1',vide={boutique:'Ma boutique',produits:[],clients:[],ventes:[],depenses:[],fournisseurs:[],journal:[],vendeurs:[]};
 let d;try{d=JSON.parse(localStorage.getItem(CLE))||vide;d={...vide,...d}}catch(e){d={...vide}}
-let page='Accueil';
+let page='Accueil',moi=null;
 const $=id=>document.getElementById(id),val=id=>$(id).value.trim(),num=id=>Math.max(0,Number($(id).value)||0);
 const E=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const F=n=>Math.round(n).toLocaleString('fr-FR')+' FCFA';
 const uid=()=>Date.now().toString(36);
 const som=(a,f)=>a.reduce((s,x)=>s+f(x),0);
-const noter=t=>d.journal.push({t,date:Date.now()});
+const noter=t=>d.journal.push({t:t+(moi?' ('+moi.nom+')':''),date:Date.now()});
 function sauver(){try{localStorage.setItem(CLE,JSON.stringify(d))}catch(e){alert('Enregistrement impossible : mémoire pleine ou bloquée.')}voir()}
 const ligne=(g,dr)=>`<div class="l"><span>${g}</span><span>${dr}</span></div>`;
 const liste=(a,f,v)=>a.length?a.map(f).join(''):`<p>${v}</p>`;
@@ -40,12 +40,16 @@ return `<div class="t"><div>Ventes du jour<b>${F(som(d.ventes.filter(v=>new Date
 <div>À encaisser<b>${F(som(d.ventes,v=>v.total-v.paye))}</b></div></div>
 <h2>Stock à renouveler</h2>${liste(bas,p=>ligne(E(p.nom),`<span class="a">${p.stock} restant(s)</span>`),'Rien à renouveler.')}
 <h2>Clients</h2>${clients()}`},
-Stock(){return `<h2>Nouveau produit</h2>${champ('pn','Nom')}${champ('pa','Prix d’achat','number')}${champ('pp','Prix de vente','number')}${champ('pq','Quantité','number')}${champ('ps','Seuil d’alerte','number')}<button onclick="ajProduit()">Ajouter le produit</button>
+Stock(){return `<div class="t"><div>Stock au prix d’achat<b>${F(som(d.produits,p=>p.stock*(p.achat||0)))}</b></div><div>Stock au prix de vente<b>${F(som(d.produits,p=>p.stock*p.prix))}</b></div></div><h2>Nouveau produit</h2>${champ('pn','Nom')}${champ('pa','Prix d’achat','number')}${champ('pp','Prix de vente','number')}${champ('pq','Quantité','number')}${champ('ps','Seuil d’alerte','number')}<button onclick="ajProduit()">Ajouter le produit</button>
 <h2>Entrée ou sortie de stock</h2><select id="mp">${opts(d.produits,p=>p.nom+' ('+p.stock+')')}</select><select id="ms"><option value="1">Entrée (achat)</option><option value="-1">Sortie (perte, casse, usage)</option></select>
 ${champ('mq','Quantité','number')}<select id="mf"><option value="">Sans fournisseur</option>${opts(d.fournisseurs,f=>f.nom)}</select>${champ('mr','Payé au fournisseur (vide = tout)','number')}<button onclick="mouvement()">Valider le mouvement</button>
-<h2>Stock</h2>${liste(d.produits,p=>ligne(`${E(p.nom)}<br><small>Achat ${F(p.achat||0)}, vente ${F(p.prix)}</small>`,`<b>${p.stock}</b>`),'Aucun produit.')}`},
+<h2>Stock</h2>${liste(d.produits,p=>ligne(`${E(p.nom)}<br><small>Achat ${F(p.achat||0)}, vente ${F(p.prix)}, marge ${F(p.prix-(p.achat||0))}</small>`,`<b>${p.stock}</b>`),'Aucun produit.')}`},
 Fournisseurs(){return `<h2>Nouveau fournisseur</h2>${champ('fn','Nom')}${champ('ft','Téléphone','tel')}<button onclick="ajFournisseur()">Ajouter le fournisseur</button>
 <h2>Fournisseurs</h2>${liste(d.fournisseurs,f=>ligne(`${E(f.nom)}<br><small>${E(f.tel)}</small>${f.dette>0?` <span class="a">nous devons ${F(f.dette)}</span>`:''}`,f.dette>0?`<button onclick="payer('${f.id}')">Payer</button>`:''),'Aucun fournisseur.')}`},
+Inventaire(){return `<h2>Comptez le stock réel</h2><p>Laissez vide les produits non comptés.</p>${liste(d.produits,p=>ligne(`${E(p.nom)}<br><small>Prévu : ${p.stock}</small>`,`<input id="i${p.id}" type="number" min="0" inputmode="numeric" style="width:90px">`),'Aucun produit.')}<button onclick="inventorier()">Valider l’inventaire</button>`},
+Vendeurs(){return `<h2>Nouveau vendeur</h2><p>Le premier créé est le gérant.</p>${champ('un','Nom')}${champ('up','Code PIN (4 chiffres)','password')}<button onclick="ajVendeur()">Ajouter</button>
+<h2>Équipe</h2>${liste(d.vendeurs,(u,i)=>ligne(E(u.nom)+(i?'':' (gérant)'),i?`<button onclick="oter('${u.id}')">Retirer</button>`:''),'Aucun vendeur : l’application reste ouverte.')}
+<h2>Ventes du jour par vendeur</h2>${liste(d.vendeurs,u=>ligne(E(u.nom),F(som(d.ventes.filter(v=>v.vendeur==u.nom&&new Date(v.date).toDateString()==new Date().toDateString()),v=>v.total))),'Aucun.')}`},
 Rapports(){const j=new Date();j.setHours(0,0,0,0);const sem=new Date(j);sem.setDate(j.getDate()-(j.getDay()+6)%7);
 return [['Aujourd’hui',j],['Cette semaine',sem],['Ce mois',new Date(j.getFullYear(),j.getMonth(),1)]].map(([nom,debut])=>{const v=d.ventes.filter(x=>x.date>=debut),ca=som(v,x=>x.total),cout=som(v,x=>x.cout||0),dep=som(d.depenses.filter(x=>x.date>=debut),x=>x.montant);
 return `<h2>${nom}</h2>`+ligne('Ventes',F(ca))+ligne('Coût d’achat des articles vendus',F(cout))+ligne('Dépenses',F(dep))+ligne('<b>Bénéfice estimé</b>',`<b>${F(ca-cout-dep)}</b>`)}).join('')},
@@ -59,7 +63,17 @@ Dépenses(){return `<h2>Nouvelle dépense</h2>${champ('dl','Motif')}${champ('dm'
 Réglages(){return `<h2>Boutique</h2><input id="bn" value="${E(d.boutique)}"><button onclick="d.boutique=val('bn')||'Ma boutique';sauver()">Enregistrer le nom</button>
 <h2>Sauvegarde</h2><button onclick="sauvegarde()">Sauvegarder (Drive, etc.)</button><h2>Restaurer</h2><input type="file" onchange="restaurer(this.files[0])">`}
 };
-function voir(){$('nom').textContent=d.boutique;$('v').innerHTML=vues[page]();$('n').innerHTML=Object.keys(vues).map(k=>`<button class="${k==page?'on':''}" onclick="page='${k}';voir()">${k}</button>`).join('')}
+const gerant=()=>!d.vendeurs.length||(moi&&moi.id==d.vendeurs[0].id);
+function voir(){$('nom').textContent=d.boutique+(moi?' : '+moi.nom:'');
+if(d.vendeurs.length&&!moi){$('v').innerHTML=`<h2>Code PIN</h2>${champ('pin','PIN','password')}<button onclick="entrer()">Ouvrir</button>`;$('n').innerHTML='';return}
+const tabs=gerant()?Object.keys(vues):['Ventes','Clients'];if(!tabs.includes(page))page=tabs[0];
+$('v').innerHTML=(moi?'<button onclick="moi=null;voir()">Verrouiller</button>':'')+vues[page]();$('n').innerHTML=tabs.map(k=>`<button class="${k==page?'on':''}" onclick="page='${k}';voir()">${k}</button>`).join('')}
+function entrer(){moi=d.vendeurs.find(u=>u.pin==val('pin'))||null;if(!moi)return alert('Code incorrect.');voir()}
+function ajVendeur(){const nom=val('un'),pin=val('up');if(!nom||!/^\d{4}$/.test(pin))return alert('Indiquez un nom et 4 chiffres.');if(d.vendeurs.some(u=>u.pin==pin))return alert('Ce PIN est déjà utilisé.');
+const u={id:uid(),nom,pin};d.vendeurs.push(u);if(d.vendeurs.length==1)moi=u;noter('Vendeur ajouté : '+nom);sauver()}
+function oter(id){if(confirm('Retirer ce vendeur ?')){d.vendeurs=d.vendeurs.filter(u=>u.id!=id);sauver()}}
+function inventorier(){const lu=d.produits.map(p=>[p,val('i'+p.id)]).filter(x=>x[1]!=='');if(!lu.length)return alert('Saisissez au moins une quantité.');if(!confirm('Corriger le stock avec ces quantités ?'))return;
+let perte=0;lu.forEach(([p,q])=>{const n=Math.max(0,Math.floor(Number(q))),e=n-p.stock;if(e){noter('Écart inventaire '+p.nom+' : '+(e>0?'+':'')+e);perte+=e*(p.achat||0);p.stock=n}});noter('Inventaire validé, écart de valeur : '+F(perte));sauver();alert('Écart de valeur : '+F(perte))}
 function ajProduit(){if(!val('pn'))return alert('Indiquez le nom.');d.produits.push({id:uid(),nom:val('pn'),achat:num('pa'),prix:num('pp'),stock:num('pq'),seuil:num('ps')});noter('Produit ajouté : '+val('pn'));sauver()}
 function mouvement(){const p=d.produits.find(p=>p.id==val('mp')),q=Math.floor(num('mq')),sens=Number(val('ms'));if(!p||!q)return alert('Choisissez un produit et une quantité.');
 if(sens<0&&q>p.stock)return alert('Stock insuffisant.');const f=sens>0&&d.fournisseurs.find(f=>f.id==val('mf'));
@@ -72,7 +86,7 @@ function ajDepense(){if(!val('dl')||!num('dm'))return alert('Indiquez le motif e
 function vendre(){const p=d.produits.find(p=>p.id==val('vp')),q=Math.floor(num('vq'));if(!p||!q)return alert('Choisissez un produit et une quantité.');
 if(q>p.stock)return alert('Stock insuffisant.');const total=p.prix*q,paye=val('vr')===''?total:Math.min(total,num('vr'));
 if(paye<total&&!val('vc'))return alert('Pour un crédit, choisissez un client.');
-p.stock-=q;d.ventes.push({id:uid(),produit:p.nom,qte:q,total,paye,cout:(p.achat||0)*q,client:val('vc'),date:Date.now()});noter('Vente '+q+' × '+p.nom+' : '+F(total));sauver()}
+p.stock-=q;d.ventes.push({id:uid(),produit:p.nom,qte:q,total,paye,cout:(p.achat||0)*q,client:val('vc'),vendeur:moi?moi.nom:'',date:Date.now()});noter('Vente '+q+' × '+p.nom+' : '+F(total));sauver()}
 function encaisser(id){const v=d.ventes.find(v=>v.id==id),m=Number(prompt('Montant reçu ?',v.total-v.paye));if(m>0){const recu=Math.min(m,v.total-v.paye);v.paye+=recu;noter('Encaissement : '+F(recu));sauver()}}
 async function partager(f){if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(e){}}else{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()}}
 function recu(id){const v=d.ventes.find(v=>v.id==id),c=d.clients.find(c=>c.id==v.client),k=document.createElement('canvas');k.width=600;k.height=600;const x=k.getContext('2d');
@@ -86,7 +100,7 @@ let s='%PDF-1.4\n';const pos=o.map((c,i)=>{const p=s.length;s+=`${i+1} 0 obj\n${
 s+='xref\n0 6\n0000000000 65535 f \n'+pos.map(p=>String(p).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${xr}\n%%EOF`;
 return Uint8Array.from(s,c=>c.charCodeAt(0))}
 function sauvegarde(){partager(new File([JSON.stringify(d)],'sauvegarde-'+new Date().toISOString().slice(0,10)+'.txt',{type:'text/plain'}))}
-async function restaurer(f){if(!f)return;try{const n=JSON.parse(await f.text());if(!['produits','clients','ventes','depenses'].every(k=>Array.isArray(n[k])))throw 0;if(confirm('Remplacer les données actuelles ?')){d={...vide,fournisseurs:[],journal:[],...n};sauver()}}catch(e){alert('Ce fichier n’est pas une sauvegarde valide.')}}
+async function restaurer(f){if(!f)return;try{const n=JSON.parse(await f.text());if(!['produits','clients','ventes','depenses'].every(k=>Array.isArray(n[k])))throw 0;if(confirm('Remplacer les données actuelles ?')){d={...vide,fournisseurs:[],journal:[],vendeurs:[],...n};moi=null;sauver()}}catch(e){alert('Ce fichier n’est pas une sauvegarde valide.')}}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 voir();
 </script></body></html>
